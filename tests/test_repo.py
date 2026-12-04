@@ -199,3 +199,30 @@ def test_repo_github_helper_and_file(tmp_path, file_server):
         Repo.github("just-one-part")
     with pytest.raises(ValueError, match="git ref"):
         Repo.github("BMClab/BMC", ref="  ")
+
+
+def test_failed_cache_write_removes_partial_download(tmp_path, monkeypatch):
+    import errno
+    import tempfile
+
+    import urllib3
+
+    monkeypatch.setattr(urllib3, "request", lambda *a, **kw: SimpleNamespace(status=200, data=b"content"))
+    create_temp = tempfile.NamedTemporaryFile
+
+    def interrupted_temp(*args, **kwargs):
+        stream = create_temp(*args, **kwargs)
+        write = stream.write
+
+        def interrupted_write(data):
+            write(data[:1])
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        stream.write = interrupted_write
+        return stream
+
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", interrupted_temp)
+    with pytest.raises(OSError) as error:
+        repo_file("sample.csv", base_url="https://example.org/", local=False, cache_dir=tmp_path)
+    assert error.value.errno == errno.ENOSPC
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))

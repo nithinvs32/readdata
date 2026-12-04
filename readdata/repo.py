@@ -124,10 +124,11 @@ def repo_file(
             )
 
     cached.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=cached.parent, delete=False) as download:
-        temporary = Path(download.name)
-        download.write(response.data)
+    download = tempfile.NamedTemporaryFile(dir=cached.parent, delete=False)
+    temporary = Path(download.name)
     try:
+        with download:
+            download.write(response.data)
         temporary.replace(cached)
     finally:
         temporary.unlink(missing_ok=True)
